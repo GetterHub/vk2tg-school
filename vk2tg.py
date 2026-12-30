@@ -1,10 +1,10 @@
 import os, json, time, datetime, pathlib, urllib.request, urllib.parse, urllib.error
 
 VK_TOKEN   = os.environ["VK_TOKEN"]
-OWNER_ID   = os.environ["VK_OWNER_ID"]            # ID паблика со знаком минус: -123456789
+OWNER_ID   = os.environ["VK_OWNER_ID"]
 TG_TOKEN   = os.environ["TG_TOKEN"]
-TG_CHAT    = os.environ["TG_CHAT"]                # @username канала
-ALERT_CHAT = os.environ.get("ALERT_CHAT", "")     # личный chat_id для ошибок, можно пусто
+TG_CHAT    = os.environ["TG_CHAT"]
+ALERT_CHAT = os.environ.get("ALERT_CHAT", "")
 API_V      = "5.199"
 STATE      = pathlib.Path("state.json")
 SITE       = "https://shkola5rasskazovo-r68.gosweb.gosuslugi.ru/"
@@ -22,6 +22,7 @@ def safe(s):
 
 def api(url, data, tries=4):
     body = urllib.parse.urlencode(data, doseq=True).encode()
+    err = "неизвестная ошибка"
     for attempt in range(tries):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=60) as r:
@@ -31,18 +32,19 @@ def api(url, data, tries=4):
             try:
                 payload = json.load(e)
             except Exception:
-                pass
+                payload = {}
             if e.code == 429:
-                wait = int(payload.get("parameters", {}).get("retry_after", 5)) + 1
-                print("429, пауза", wait, "с")
+                wait = int((payload.get("parameters") or {}).get("retry_after", 5)) + 1
+                print("429, пауза %d с" % wait)
+                err = "429 после %d попыток" % (attempt + 1)
                 time.sleep(wait)
                 continue
             raise RuntimeError("HTTP %s: %s" % (e.code, safe(payload or e.reason)))
         except urllib.error.URLError as e:
-            if attempt == tries - 1:
-                raise RuntimeError(safe(e.reason))
-            time.sleep(5 * (attempt + 1))
-    raise RuntimeError("запрос не выполнен")
+            err = safe(e.reason)
+            if attempt < tries - 1:
+                time.sleep(5 * (attempt + 1))
+    raise RuntimeError(err)
 
 
 def vk(method, **p):
@@ -111,8 +113,8 @@ def parse(p):
             extra.append("Видео: https://vk.com/video%s_%s" % (v["owner_id"], v["id"]))
         elif t == "poll":
             pl = a["poll"]
-            extra.append("Опрос: " + pl.get("question", "") + "\n" +
-                         "\n".join("• " + x.get("text", "") for x in pl.get("answers", [])))
+            opts = "\n".join("• " + (x.get("text") or "") for x in (pl.get("answers") or []))
+            extra.append("Опрос: " + (pl.get("question") or "") + ("\n" + opts if opts else ""))
         elif t == "link":
             extra.append(a["link"].get("url", ""))
         elif t == "article":
@@ -141,8 +143,7 @@ def publish(p):
         send_photos(photos, body + tail)
     else:
         for part in chunks((body + tail).strip(), 4096):
-            tg("sendMessage", chat_id=TG_CHAT, text=part,
-               link_preview_options=json.dumps({"is_disabled": True}))
+            tg("sendMessage", chat_id=TG_CHAT, text=part, disable_web_page_preview="true")
             time.sleep(PAUSE)
         if photos:
             send_photos(photos, "")
@@ -165,9 +166,10 @@ def main():
     state["beat"] = datetime.datetime.now(MSK).strftime("%Y-%m-%d")
 
     items = vk("wall.get", owner_id=OWNER_ID, count=100, filter="owner")["items"]
-    fresh = sorted([p for p in items if p["id"] not in seen], key=lambda x: (x.get("date", 0), x["id"]))
+    fresh = sorted([p for p in items if p["id"] not in seen],
+                   key=lambda x: (x.get("date", 0), x["id"]))
 
-    if not state.get("seen"):                      # первый запуск — архив не выливаем
+    if not state.get("seen"):
         state["seen"] = sorted([p["id"] for p in items], reverse=True)[:SEEN_KEEP]
         save(state)
         print("Инициализация: запомнено", len(items), "записей без публикации")
@@ -189,7 +191,7 @@ def main():
         except Exception as e:
             fails[pid] = fails.get(pid, 0) + 1
             alert("запись %s не перенесена (попытка %d): %s" % (pid, fails[pid], e))
-            break                                  # порядок сохраняем, повторим позже
+            break
 
     state["seen"] = sorted(seen, reverse=True)[:SEEN_KEEP]
     state["fails"] = fails
