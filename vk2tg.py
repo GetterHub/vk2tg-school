@@ -7,7 +7,7 @@ TG_CHAT    = os.environ["TG_CHAT"]
 ALERT_CHAT = os.environ.get("ALERT_CHAT", "")
 API_V      = "5.199"
 STATE      = pathlib.Path("state.json")
-SITE       = "https://shkola5rasskazovo-r68.gosweb.gosuslugi.ru/"
+SITE       = "https://sosh5rsk.gosuslugi.ru/"
 MAX_PER_RUN, PAUSE, SEEN_KEEP = 25, 3.2, 400
 MSK = datetime.timezone(datetime.timedelta(hours=3))
 
@@ -89,6 +89,18 @@ def chunks(text, limit):
     return out or [""]
 
 
+def split_caption(full, limit=1024):
+    if len(full) <= limit:
+        return full, ""
+    cut = full[:limit - 2]
+    idx = max(cut.rfind("\n\n"), cut.rfind("\n"))
+    if idx < limit // 2:
+        idx = limit - 3
+    head = cut[:idx].rstrip() + " …"
+    rest = full[idx:].strip()
+    return head, rest
+
+
 def parse(p):
     text, atts = p.get("text") or "", list(p.get("attachments") or [])
     link = "https://vk.com/wall%s_%s" % (p["owner_id"], p["id"])
@@ -138,15 +150,18 @@ def send_photos(photos, caption):
 def publish(p):
     text, photos, docs, extra, link = parse(p)
     body = (text + ("\n\n" + "\n".join(extra) if extra else "")).strip()
-    tail = "\n\n" + link + "\n" + SITE
-    if photos and len(body + tail) <= 1024:
-        send_photos(photos, body + tail)
+    full = (body + "\n\n" + link + "\n" + SITE).strip()
+    if photos:
+        head, rest = split_caption(full)
+        send_photos(photos, head)
+        if rest:
+            for part in chunks(rest, 4096):
+                tg("sendMessage", chat_id=TG_CHAT, text=part, disable_web_page_preview="true")
+                time.sleep(PAUSE)
     else:
-        for part in chunks((body + tail).strip(), 4096):
+        for part in chunks(full, 4096):
             tg("sendMessage", chat_id=TG_CHAT, text=part, disable_web_page_preview="true")
             time.sleep(PAUSE)
-        if photos:
-            send_photos(photos, "")
     for url, title in docs:
         try:
             tg("sendDocument", chat_id=TG_CHAT, document=url, caption=title[:1024])
