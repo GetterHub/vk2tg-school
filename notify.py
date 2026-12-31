@@ -1,4 +1,5 @@
 import os, sys, json, time, datetime, pathlib, ssl, urllib.request, urllib.parse, urllib.error
+import mirror_status
 
 MAX_TOKEN = os.environ.get("MAX_TOKEN", "")
 MAX_USER  = os.environ.get("MAX_USER", "")
@@ -117,8 +118,8 @@ def report(dry=False):
              "Перенесено публикаций: %s" % (migrated if migrated is not None else "нет данных (первый отчёт)")]
     if state.get("fails"):
         lines.append("Проблемных записей: %d" % len(state["fails"]))
-    lines.append("Последний запуск зеркала: %s" % (state.get("beat") or "нет данных"))
-    alive = state.get("beat") == datetime.datetime.now(MSK).strftime("%Y-%m-%d")
+    beat_line, alive = mirror_status.line(state)
+    lines.append(beat_line)
     if not alive:
         lines.append("⚠️ Зеркало сегодня не запускалось — проверьте workflow «VK -> Telegram»!")
     if migrated == 0 and alive:
