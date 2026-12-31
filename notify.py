@@ -105,24 +105,23 @@ def report(dry=False):
     state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {}
     now = int(time.time())
     since = state.get("report_ts") or now - 86400
-    entries = [e for e in state.get("log") or [] if since < e.get("ts", 0) <= now]
-    sent = sum(e.get("sent", 0) for e in entries)
-    failed = sum(e.get("failed", 0) for e in entries)
+    seen = state.get("seen") or []
+    prev = state.get("report_seen")
+    migrated = len(set(seen) - set(prev)) if prev is not None else None
 
     def fmt(ts):
         return datetime.datetime.fromtimestamp(ts, MSK).strftime("%d.%m %H:%M")
 
     lines = ["📋 VK → Telegram: отчёт за сутки",
              "Период: %s — %s (МСК)" % (fmt(since), fmt(now)),
-             "Перенесено публикаций: %d" % sent,
-             "Ошибок переноса: %d" % failed]
+             "Перенесено публикаций: %s" % (migrated if migrated is not None else "нет данных (первый отчёт)")]
     if state.get("fails"):
-        lines.append("Проблемных записей в очереди: %d" % len(state["fails"]))
+        lines.append("Проблемных записей: %d" % len(state["fails"]))
     lines.append("Последний запуск зеркала: %s" % (state.get("beat") or "нет данных"))
     alive = state.get("beat") == datetime.datetime.now(MSK).strftime("%Y-%m-%d")
     if not alive:
         lines.append("⚠️ Зеркало сегодня не запускалось — проверьте workflow «VK -> Telegram»!")
-    if sent == 0 and failed == 0 and alive:
+    if migrated == 0 and alive:
         lines.append("Новых публикаций не было — зеркало работает в штатном режиме.")
     text = "\n".join(lines)[:4000]
 
@@ -131,6 +130,7 @@ def report(dry=False):
         return
     params = {"chat_id": int(MAX_CHAT)} if MAX_CHAT else {"user_id": int(MAX_USER)}
     api("POST", "/messages", params, {"text": text, "notify": True})
+    state["report_seen"] = seen
     state["report_ts"] = now
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     print("Отчёт отправлен:\n" + text)
