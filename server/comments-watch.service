@@ -1,0 +1,17 @@
+[Unit]
+Description=MAX: уведомления о комментариях в канале (vk2tg-school)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=maxwatch
+Group=maxwatch
+WorkingDirectory=/opt/max-comments
+EnvironmentFile=/opt/max-comments/env
+ExecStart=/usr/bin/python3 /opt/max-comments/comments_watch.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
