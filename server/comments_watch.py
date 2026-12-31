@@ -113,6 +113,7 @@ def main():
     marker = json.loads(MARKER.read_text()).get("marker") if MARKER.exists() else None
     first = marker is None and not ONCE
     log("Старт опроса комментариев (раз в 30 с, long polling)")
+    log("Получатель: %s" % recipient())
     while True:
         params = {"timeout": 0 if ONCE else 30, "limit": 100, "types": "comment_created"}
         if marker is not None:
@@ -143,7 +144,8 @@ def main():
                     api("POST", "/messages", recipient(), {"text": text, "notify": True})
                     log("Уведомление отправлено (пост %s)" % ((m.get("recipient") or {}).get("post_id") or "?"))
                 except (HttpError, NetError) as e:
-                    log("Не доставлено: %s" % safe(e))
+                    hint = " — проверьте MAX_USER/MAX_CHAT в env" if "404" in str(e) else ""
+                    log("Не доставлено: %s%s" % (safe(e), hint))
             time.sleep(0.6)
         new_marker = res.get("marker")
         if new_marker is not None and new_marker != marker:
