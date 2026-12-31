@@ -1,7 +1,7 @@
 name: VK -> Telegram (все записи)
 on:
   schedule:
-    - cron: "3-59/10 * * * *"   # каждые 10 мин, со сдвигом от начала часа
+    - cron: "7 * * * *"   # каждые 60 мин HH:07
   workflow_dispatch:
 permissions:
   contents: write
