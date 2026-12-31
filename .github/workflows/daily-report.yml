@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: read
 concurrency:
   group: vk2tg
   cancel-in-progress: false
@@ -22,6 +23,7 @@ jobs:
           MAX_TOKEN: ${{ secrets.MAX_TOKEN }}
           MAX_USER:  ${{ secrets.MAX_USER }}
           MAX_CHAT:  ${{ secrets.MAX_CHAT }}
+          GH_TOKEN:  ${{ secrets.GITHUB_TOKEN }}
         run: python notify.py
       - name: Save state
         if: always()
