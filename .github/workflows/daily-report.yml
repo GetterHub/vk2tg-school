@@ -1,8 +1,6 @@
 name: "MAX: ежедневный отчёт"
 on:
-  schedule:
-    - cron: "0 15 * * *"   # 18:00 МСК
-  workflow_dispatch:
+  workflow_dispatch:   # запуск по таймеру школьного сервера (vk2tg-report.timer)
 permissions:
   contents: write
   actions: read

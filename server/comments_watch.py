@@ -30,7 +30,7 @@ def safe(s):
 
 
 def ssl_context():
-    # MAX API подписан сертификатом Минцифры, которого может не быть в хранилище сервера
+    # сертификат Минцифры для MAX API
     ctx = ssl.create_default_context()
     for url in CA_URLS:
         try:
@@ -89,6 +89,22 @@ def recipient():
     return {"chat_id": int(MAX_CHAT)} if MAX_CHAT else {"user_id": int(MAX_USER)}
 
 
+URLS = {}
+
+
+def post_url(pid):
+    # ссылка на пост, а не на комментарий
+    if not pid:
+        return ""
+    if pid not in URLS:
+        try:
+            m = (api("GET", "/messages", {"message_ids": pid}).get("messages") or [{}])[0]
+            URLS[pid] = m.get("url") or ""
+        except (HttpError, NetError):
+            URLS[pid] = ""
+    return URLS[pid]
+
+
 def notify_text(u):
     m = u.get("message") or {}
     s = m.get("sender") or {}
@@ -96,12 +112,14 @@ def notify_text(u):
     r = m.get("recipient") or {}
     name = ("%s %s" % (s.get("first_name", ""), s.get("last_name") or "")).strip() or "Без имени"
     text = (body.get("text") or "").strip() or "[без текста — вложение]"
+    pid = r.get("post_id") or ""
     lines = ["💬 Новый комментарий в канале",
              "Автор: %s" % name,
              "Текст: %s" % text[:1500],
-             "Пост: %s" % (r.get("post_id") or "?")]
-    if m.get("url"):
-        lines.append(m["url"])
+             "Пост: %s" % (pid or "?")]
+    link = post_url(pid)
+    if link:
+        lines.append(link)
     return "\n".join(lines)[:4000]
 
 
@@ -112,7 +130,7 @@ def main():
         raise SystemExit("Нет получателя: задайте MAX_USER (или MAX_CHAT).")
     marker = json.loads(MARKER.read_text()).get("marker") if MARKER.exists() else None
     first = marker is None and not ONCE
-    log("Старт опроса комментариев (раз в 30 с, long polling)")
+    log("Старт опроса комментариев")
     log("Получатель: %s" % recipient())
     while True:
         params = {"timeout": 0 if ONCE else 30, "limit": 100, "types": "comment_created"}
@@ -153,9 +171,9 @@ def main():
             MARKER.write_text(json.dumps({"marker": marker}))
         if first:
             first = False
-            log("Первый запуск: точка отсчёта запомнена, старые комментарии не пересылаются")
+            log("Первый запуск: точка отсчёта запомнена")
         if ONCE:
-            log("Режим --once: один опрос выполнен")
+            log("Опрос выполнен (--once)")
             break
 
 
