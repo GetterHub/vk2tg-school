@@ -1,0 +1,10 @@
+[Unit]
+Description=Hourly VK->Telegram mirror trigger (HH:37)
+
+[Timer]
+OnCalendar=*:37
+Persistent=true
+Unit=vk2tg-trigger@vk2tg.yml.service
+
+[Install]
+WantedBy=timers.target

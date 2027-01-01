@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily MAX report trigger at 18:00 MSK
+
+[Timer]
+OnCalendar=*-*-* 18:00:00 Europe/Moscow
+Persistent=true
+Unit=vk2tg-trigger@daily-report.yml.service
+
+[Install]
+WantedBy=timers.target

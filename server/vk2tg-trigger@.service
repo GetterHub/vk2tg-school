@@ -1,0 +1,12 @@
+[Unit]
+Description=Trigger GitHub workflow %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=maxwatch
+Group=maxwatch
+WorkingDirectory=/opt/max-comments
+EnvironmentFile=/opt/max-comments/gh-env
+ExecStart=/usr/bin/python3 /opt/max-comments/gh_trigger.py %i
